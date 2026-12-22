@@ -1,0 +1,84 @@
+/****************************************************************************
+ *
+ * STM32F429I-DISC1 board initialization for PX4
+ *
+ ****************************************************************************/
+
+#include <px4_platform_common/px4_config.h>
+
+#include <errno.h>
+#include <syslog.h>
+
+#include <nuttx/board.h>
+#include <nuttx/spi/spi.h>
+
+#include <stm32.h>
+#include <stm32_uart.h>
+
+#include "board_config.h"
+
+#include <drivers/drv_hrt.h>
+#include <drivers/drv_board_led.h>
+
+#include <px4_platform_common/init.h>
+#include <px4_platform/board_dma_alloc.h>
+
+__BEGIN_DECLS
+extern void led_on(int led);
+extern void led_off(int led);
+__END_DECLS
+
+static struct spi_dev_s *spi5;
+
+__EXPORT void stm32_boardinitialize(void)
+{
+        board_autoled_initialize();
+}
+
+__EXPORT int board_app_initialize(uintptr_t arg)
+{
+        (void)arg;
+
+        /* Configure SPI5 GPIOs and chip select. */
+        stm32_spiinitialize();
+
+        /* Initialize common PX4 platform services. */
+        px4_platform_init();
+
+        /* Initialize DMA allocator. */
+        if (board_dma_alloc_init() < 0) {
+                syslog(LOG_ERR, "DMA alloc FAILED\n");
+        }
+
+#if defined(SERIAL_HAVE_RXDMA)
+        static struct hrt_call serial_dma_call;
+        hrt_call_every(&serial_dma_call, 1000, 1000,
+                       (hrt_callout)stm32_serial_dma_poll, NULL);
+#endif
+
+        /* Start board LED support. */
+        drv_led_start();
+
+        /*
+         * STM32F429I-DISC1 onboard I3G4250D:
+         *
+         * SPI5_SCK  -> PF7
+         * SPI5_MISO -> PF8
+         * SPI5_MOSI -> PF9
+         * CS         -> PC1
+         */
+        spi5 = stm32_spibus_initialize(5);
+
+        if (!spi5) {
+                syslog(LOG_ERR, "[boot] FAILED to initialize SPI port 5\n");
+                return -ENODEV;
+        }
+
+        SPI_SETFREQUENCY(spi5, 10000000);
+        SPI_SETBITS(spi5, 8);
+        SPI_SETMODE(spi5, SPIDEV_MODE3);
+
+        /* Use PX4 default board manifest configuration. */
+
+        return OK;
+}

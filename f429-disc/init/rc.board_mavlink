@@ -1,0 +1,3 @@
+#!/bin/sh
+mavlink start -d /dev/ttyS1 -b 921600 -m onboard -r 400000
+mavlink stream -d /dev/ttyS1 -s HIL_ACTUATOR_CONTROLS -r 20

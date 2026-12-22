@@ -1,0 +1,36 @@
+#!/bin/sh
+param set-default BAT1_V_DIV 10.177939394
+param set-default BAT1_A_PER_V 15.391030303
+param set-default SYS_AUTOSTART 1001
+param set-default SYS_HITL 1
+
+# compass - HIL supplies one and it registers
+param set-default SYS_HAS_MAG 1
+param set-default EKF2_MAG_TYPE 0
+param set-default EKF2_MAG_CHECK 0
+param set-default COM_ARM_MAG_STR 0
+
+# barometer - bridge sets fields_updated bit 11 so PX4 accepts it
+param set-default SYS_HAS_BARO 1
+param set-default EKF2_BARO_CTRL 1
+param set-default EKF2_HGT_REF 1
+
+# accel-bias arming gate. QGC caps this at 0.8 but PX4 itself does not.
+param set-default EKF2_ABL_LIM 10.0
+
+# no auto-disarm: this bench never actually leaves the ground detector
+param set-default COM_DISARM_PRFLT 0
+param set-default COM_DISARM_LAND 0
+
+# GPS
+param set-default EKF2_GPS_CHECK 0
+param set-default COM_ARM_WO_GPS 2
+
+# no RC transmitter, no joystick
+param set-default COM_RC_IN_MODE 4
+param set-default NAV_RCL_ACT 0
+param set-default NAV_DLL_ACT 0
+
+param set-default CBRK_SUPPLY_CHK 894281
+param set-default CBRK_IO_SAFETY 22027
+param set-default SYS_DM_BACKEND 1

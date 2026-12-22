@@ -1,0 +1,11 @@
+#!/bin/sh
+#
+# STM32F429I-DISC1 sensor initialization
+#
+
+# Onboard I3G4250D gyroscope
+# PX4 L3GD20-family driver
+# SPI5: PF7=SCK, PF8=MISO, PF9=MOSI
+# CS: PC1
+
+l3gd20 -s -b 5 -f 10000 start

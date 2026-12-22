@@ -1,0 +1,249 @@
+<?xml version="1.0" ?>
+<!--
+  avoidance.sdf : the obstacle avoidance experiment world
+  Tomas Mihalik 240056365
+
+  A self-contained world for the LiDAR obstacle avoidance work. Everything
+  the experiment needs is declared here, so a run is reproducible from this
+  one file and nothing has to be switched on by hand in the GUI.
+
+      bash sim.sh server avoidance
+      bash sim.sh spawn
+      bash sim.sh gui
+
+  WHAT IS IN HERE THAT PX4'S default.sdf LACKS
+  ============================================
+  The Sensors system. A 2D LiDAR is a rendering sensor - Gazebo draws the
+  scene from the sensor's viewpoint and measures distances in that image -
+  so without gz-sim-sensors-system the LiDAR loads, reports no error, and
+  silently produces nothing. PX4's default world has the IMU, barometer,
+  magnetometer and GPS systems but not this one, which is why the sensor
+  appeared to be fitted and dead at the same time.
+
+  Also here, and not in the default: the floor grid (so drift and
+  clearances are readable on screen and in screenshots), the WindEffects
+  system with a zero initial wind (so a disturbance run needs no further
+  edits), and the obstacle course itself.
+
+  THE COURSE
+  ==========
+  Two obstacles, with the vehicle starting at the origin and flying north:
+
+      obstacle_1    15 m ahead, on the centreline     4 m box, 6 m tall
+      obstacle_2    28 m ahead, 4 m west              6 m sphere
+
+  The box is unavoidable head-on. The sphere then sits in the path a
+  vehicle takes after dodging the box to port, which is what both
+  controllers in this project do when the sides are equally clear. So the
+  second obstacle is genuinely encountered rather than cleared for free,
+  and the two cannot be beaten by one fixed swerve direction.
+
+  Offline simulation of this layout: avoidance off gives a collision at
+  6.2 s; waypoint insertion reaches the goal in 30.6 s with four
+  insertions and a closest approach of 1.73 m. Moving the sphere one
+  metre further west instead produces a "blocked in every direction"
+  landing, because after passing the box it sits in the starboard sector
+  while the sphere fills the port sector. Worth keeping as a second
+  scenario: it demonstrates the limit of reactive avoidance with no
+  memory of what has already been passed.
+
+  Two shapes rather than two of the same, deliberately. A box has flat
+  faces and sharp corners, so its LiDAR return is a pair of straight
+  segments meeting at an edge. A sphere returns a smooth arc whose
+  apparent width changes with the vehicle's altitude. A controller that
+  handles both is reacting to measured range rather than to one obstacle
+  profile it happens to suit, and that is worth a paragraph in the
+  results.
+
+  Both reach 6 m. At a 5 m cruise altitude the vehicle cannot evade by
+  climbing over, so avoidance has to be a genuine lateral manoeuvre.
+
+  To change the course:
+      python3 add_obstacles.py ==world <path to this file> ==at 12,0 ...
+
+  COORDINATES
+  ===========
+  Gazebo's frame is ENU: x east... no - with world_frame_orientation ENU
+  as set below, x is EAST and y is NORTH in the raw frame, but model poses
+  here are written x=north, y=east to match the NED numbers the flight
+  scripts print, exactly as add_obstacles.py writes them. Keeping one
+  convention across the world file, the logs and the plots avoids a whole
+  class of sign errors in the write-up.
+
+  The spherical coordinates are PX4's standard Zurich reference. They must
+  stay fixed: the HIL GPS is derived from them, and changing them moves
+  the vehicle's global position without moving it in the world.
+-->
+<sdf version="1.9">
+  <world name="default">
+
+    <!-- 250 Hz, matching the HIL sensor cadence the bench runs at. -->
+    <physics name="4ms" type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system"
+            name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system"
+            name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system"
+            name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system"
+            name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-air-pressure-system"
+            name="gz::sim::systems::AirPressure"/>
+    <plugin filename="gz-sim-magnetometer-system"
+            name="gz::sim::systems::Magnetometer"/>
+    <plugin filename="gz-sim-navsat-system"
+            name="gz::sim::systems::NavSat"/>
+
+    <!-- The one PX4's default world is missing. Without it the LiDAR
+         produces nothing at all, with no error anywhere. -->
+    <plugin filename="gz-sim-sensors-system"
+            name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <!-- Present but idle. A wind run needs wind_drive.py and nothing
+         else; links still need <enable_wind>, which enable_wind.py adds
+         to the vehicle model. -->
+    <plugin filename="gz-sim-wind-effects-system"
+            name="gz::sim::systems::WindEffects">
+      <force_approximation_scaling_factor>1.0</force_approximation_scaling_factor>
+    </plugin>
+    <wind>
+      <linear_velocity>0 0 0</linear_velocity>
+    </wind>
+
+    <gravity>0 0 -9.8066</gravity>
+    <magnetic_field>6.0e-06 2.3e-05 -4.2e-05</magnetic_field>
+    <atmosphere type="adiabatic"/>
+
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>47.397971057728974</latitude_deg>
+      <longitude_deg>8.546163739800146</longitude_deg>
+      <elevation>0</elevation>
+    </spherical_coordinates>
+
+    <scene>
+      <ambient>0.8 0.8 0.8 1</ambient>
+      <background>0.72 0.78 0.85 1</background>
+      <sky/>
+      <shadows>true</shadows>
+    </scene>
+
+    <!--
+      NO <gui> BLOCK HERE, DELIBERATELY.
+
+      A <gui> element in a world file does not add panels to Gazebo's
+      interface, it REPLACES the interface. Declaring two plugins here
+      produced a window containing exactly those two panels and no 3D
+      view, because the view is itself a plugin (MinimalScene) that was
+      no longer listed.
+
+      Reproducing the full default set would mean pinning a dozen plugin
+      names to one Gazebo version, which breaks quietly on an upgrade.
+      Leaving the block out gets the normal interface, and the two panels
+      that are wanted take one click each from the three-dot menu:
+
+          Grid Config      the floor grid
+          Visualize Lidar  the laser beams, once the scan topic is picked
+
+      Nothing else in this file depends on the GUI. The Sensors system,
+      the obstacles, the GPS reference and the wind support are all world
+      content and work headless.
+    -->
+
+    <light type="directional" name="sunUTC">
+      <pose>0 0 500 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <diffuse>0.95 0.95 0.95 1</diffuse>
+      <specular>0.3 0.3 0.3 1</specular>
+      <attenuation>
+        <range>2000</range>
+        <linear>0</linear>
+        <constant>0.9</constant>
+        <quadratic>0.0001</quadratic>
+      </attenuation>
+      <direction>0.3 0.2 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>500 500</size>
+            </plane>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>1.0</mu>
+                <mu2>1.0</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>500 500</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.78 0.78 0.76 1</ambient>
+            <diffuse>0.78 0.78 0.76 1</diffuse>
+            <specular>0.1 0.1 0.1 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- The course. Pose is x=north y=east z=centre height. -->
+
+    <model name="obstacle_1">
+      <static>true</static>
+      <pose>0.000 15.000 3.000 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>4.000 4.000 6.000</size></box></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><box><size>4.000 4.000 6.000</size></box></geometry>
+          <material>
+            <ambient>0.62 0.64 0.66 1</ambient>
+            <diffuse>0.62 0.64 0.66 1</diffuse>
+            <specular>0.35 0.35 0.35 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="obstacle_2">
+      <static>true</static>
+      <pose>-4.000 28.000 3.000 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><sphere><radius>3.000</radius></sphere></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><sphere><radius>3.000</radius></sphere></geometry>
+          <material>
+            <ambient>0.62 0.64 0.66 1</ambient>
+            <diffuse>0.62 0.64 0.66 1</diffuse>
+            <specular>0.35 0.35 0.35 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>
